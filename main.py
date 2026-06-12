@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 import joblib
 import pandas as pd
@@ -9,6 +9,9 @@ model = joblib.load("model.pkl")
 le_contract = joblib.load("le_contract.pkl")
 le_payment = joblib.load("le_payment.pkl")
 features = joblib.load("features.pkl")
+
+VALID_CONTRACTS = ["month-to-month", "one-year", "two-year"]
+VALID_PAYMENTS = ["credit card", "bank transfer", "electronic check"]
 
 class CustomerData(BaseModel):
     tenure: int
@@ -35,6 +38,11 @@ def health():
 
 @app.post("/predict", response_model=PredictionResponse)
 def predict(customer: CustomerData):
+    if customer.contract_type not in VALID_CONTRACTS:
+        raise HTTPException(status_code=422, detail=f"Invalid contract_type. Must be one of {VALID_CONTRACTS}")
+    if customer.payment_method not in VALID_PAYMENTS:
+        raise HTTPException(status_code=422, detail=f"Invalid payment_method. Must be one of {VALID_PAYMENTS}")
+
     contract_encoded = le_contract.transform([customer.contract_type])[0]
     payment_encoded = le_payment.transform([customer.payment_method])[0]
 
@@ -67,8 +75,4 @@ def predict(customer: CustomerData):
 
 @app.post("/predict/batch")
 def predict_batch(customers: list[CustomerData]):
-    results = []
-    for customer in customers:
-        result = predict(customer)
-        results.append(result)
-    return results
+    return [predict(customer) for customer in customers]
